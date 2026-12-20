@@ -160,13 +160,21 @@ def _columns(first_i, last_i, max_size, num_points, circular, xp, device):
                          device=device) % num_points
 
 
-def potential_energy(points, sphere_sizes, alphas, circular=True, table=None,
-                     block_size=1024):
+def potential_energy(points, sphere_sizes, alphas, circular=True,
+                     antipodal=False, table=None, block_size=1024):
     """Calculates the objective function G(S) for a set of points.
 
     This is the sum over all pairs of points of the pair weight divided by the
     distance between the points. Only pairs of points that are both contained
     in a sphere have non-zero weights, so other pairs are skipped.
+
+    When antipodal is True, each point also represents its antipode, the point
+    at the negative of its position. For each pair of points i and j, the pair
+    weight divided by the distance between point i and the antipode of point j
+    is added. Because of symmetry, the energy between the antipode of point i
+    and point j is the same, and the energy between the two antipodes is the
+    same as between the two points, so these are not added. The energy between
+    a point and its own antipode is constant and not included.
 
     The calculation of all pairs of points can be visualized as filling a
     square matrix, where the indices of the rows, i, correspond to the first
@@ -195,6 +203,8 @@ def potential_energy(points, sphere_sizes, alphas, circular=True, table=None,
             sphere size. Array has the same length as sphere_sizes.
         circular: Boolean. If True, the sequence of points is circular and
             spheres can wrap around its ends, as described in counts_table.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
         table: Array calculated by counts_table from sphere_sizes, alphas and
             num_points, with the array namespace, device and data type of
             points. Calculated in this function if None.
@@ -243,9 +253,14 @@ def potential_energy(points, sphere_sizes, alphas, circular=True, table=None,
         weights = pair_weights(i, j, num_points, table, circular=circular)
         # Using xp.take instead of points[i] and points[j] to conform with the
         # array API standard
-        diff = xp.take(points, i, axis=0) - xp.take(points, j, axis=0)
-        distances = xp.linalg.vector_norm(diff, axis=1)
+        points_i = xp.take(points, i, axis=0)
+        points_j = xp.take(points, j, axis=0)
+        distances = xp.linalg.vector_norm(points_i - points_j, axis=1)
         total_energy += float(xp.sum(weights / distances))
+        if antipodal:
+            # The distance from point i to the antipode of point j
+            distances = xp.linalg.vector_norm(points_i + points_j, axis=1)
+            total_energy += float(xp.sum(weights / distances))
 
     return total_energy
 
