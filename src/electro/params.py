@@ -6,9 +6,10 @@ from . import seqs
 def sphere_sizes_paper(num_points):
     """Returns an array of sphere sizes.
 
-    The sphere size is the number of points in a sphere. The length of the
-    array is the number of stages in the optimization. Each term in the array
-    is the sphere size to be added for that stage.
+    The sphere size is the number of points on a sphere when optimizing points
+    and the number of spokes in a sphere when optimizing spokes. The length of
+    the array is the number of stages in the optimization. Each term in the
+    array is the sphere size to be added for that stage.
 
     The sphere sizes are the terms in Narayana's cows sequence that are
     greater than 1 and no larger than num_points. If the last of these terms
@@ -16,7 +17,7 @@ def sphere_sizes_paper(num_points):
 
     Args:
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
     """
     tmp = seqs.narayanas_cows(116)
     # Congrats if you can optimize more points than this
@@ -29,17 +30,23 @@ def sphere_sizes_paper(num_points):
     return np.array(out)
 
 
-def characteristic_lengths(sphere_sizes):
+def characteristic_lengths(sphere_sizes, antipodal=False):
     """Calculates the characteristic length of a unit sphere with m points.
 
     The characteristic length is the side length of a square with area
     4 * pi / m, which is the surface area of the unit sphere divided evenly
     among m points. It is limited to a maximum of 2 (the diameter of the unit
-    sphere) which applies to sphere sizes 2 and 3.
+    sphere).
+
+    When antipodal is True, each spoke in a sphere has two antipodal points, so
+    a sphere of size m has 2 * m points on the unit sphere.
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
 
     Returns:
         out: Array of characteristic lengths. Array has the same length as the
@@ -47,11 +54,15 @@ def characteristic_lengths(sphere_sizes):
     """
     sphere_sizes = np.atleast_1d(sphere_sizes)
     sphere_sizes = np.asarray(sphere_sizes)
-    out = np.minimum(2.0, (4 * np.pi / sphere_sizes) ** 0.5)
+    if antipodal:
+        num_on_sphere = 2 * sphere_sizes
+    else:
+        num_on_sphere = sphere_sizes
+    out = np.minimum(2.0, (4 * np.pi / num_on_sphere) ** 0.5)
     return out
 
 
-def characteristic_angles(sphere_sizes):
+def characteristic_angles(sphere_sizes, antipodal=False):
     """Calculates the characteristic angle of a unit sphere with m points.
 
     The characteristic angle is the angle subtended at the center of the unit
@@ -59,18 +70,21 @@ def characteristic_angles(sphere_sizes):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
 
     Returns:
         out: Array of characteristic angles in radians. Array has the same
             length as the number of stages in the optimization.
     """
-    length = characteristic_lengths(sphere_sizes)
+    length = characteristic_lengths(sphere_sizes, antipodal=antipodal)
     out = 2 * np.arcsin(length / 2)
     return out
 
 
-def alphas(sphere_sizes):
+def alphas(sphere_sizes, antipodal=False):
     """Calculates the weighting for the energies of spheres of each size.
 
     The weighting is the cube of the characteristic length. The force between
@@ -81,13 +95,16 @@ def alphas(sphere_sizes):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
 
     Returns:
         out: Array of weightings. Array has the same length as the number of
             stages in the optimization.
     """
-    out = characteristic_lengths(sphere_sizes) ** 3
+    out = characteristic_lengths(sphere_sizes, antipodal=antipodal) ** 3
     return out
 
 
@@ -106,9 +123,10 @@ def stepsizes(sphere_sizes, num_points, circular=True, scale=0.08):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
         circular: Boolean. If True, the sequence of points is circular and
             spheres can wrap around its ends, as described in
             electro.physics.counts_table.
@@ -135,9 +153,10 @@ def stepsizes_paper(sphere_sizes, num_points, scale=0.08):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
         scale: Numerator of the step size.
 
     Returns:
@@ -147,7 +166,7 @@ def stepsizes_paper(sphere_sizes, num_points, scale=0.08):
     return stepsizes(sphere_sizes, num_points, circular=False, scale=scale)
 
 
-def max_displacements_paper(sphere_sizes, fraction=0.5):
+def max_displacements_paper(sphere_sizes, antipodal=False, fraction=0.5):
     """Calculates the maximum angular displacement for each stage.
 
     When a stage adds a new sphere size, points that did not previously
@@ -158,18 +177,21 @@ def max_displacements_paper(sphere_sizes, fraction=0.5):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
         fraction: Fraction of the characteristic angle.
 
     Returns:
         out: Array of maximum angular displacements in radians. Array has the
             same length as the number of stages in the optimization.
     """
-    out = fraction * characteristic_angles(sphere_sizes)
+    out = fraction * characteristic_angles(sphere_sizes, antipodal=antipodal)
     return out
 
 
-def tolerances_paper(sphere_sizes, fraction=0.01):
+def tolerances_paper(sphere_sizes, antipodal=False, fraction=0.01):
     """Calculates the criterion for advancing past each stage.
 
     The optimization advances to the next stage when no point moved more than
@@ -179,32 +201,42 @@ def tolerances_paper(sphere_sizes, fraction=0.01):
 
     Args:
         sphere_sizes: Array of sphere sizes. The sphere size is the number of
-            points in a sphere.
+            points on a sphere when antipodal is False, and is the number of
+            spokes in a sphere when antipodal is True.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
         fraction: Fraction of the characteristic angle.
 
     Returns:
         out: Array of tolerances in radians. Array has the same length as the
             number of stages in the optimization.
     """
-    next_angles = characteristic_angles(sphere_sizes)[1:]
+    next_angles = characteristic_angles(sphere_sizes, antipodal=antipodal)[1:]
     out = np.append(fraction * next_angles, 0.0)
     return out
 
 
-def paper(num_points):
+def paper(num_points, antipodal=False):
     """Returns all parameter values used in the paper.
+
+    When antipodal is True, the parameters are calculated in the same way, but
+    with each point's antipode included.
 
     Args:
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
 
     Returns:
         out: Dictionary containing parameter values.
     """
     out = {}
     out["sphere_sizes"] = sphere_sizes_paper(num_points)
-    out["alphas"] = alphas(out["sphere_sizes"])
+    out["alphas"] = alphas(out["sphere_sizes"], antipodal=antipodal)
     out["stepsizes"] = stepsizes_paper(out["sphere_sizes"], num_points)
-    out["max_displacements"] = max_displacements_paper(out["sphere_sizes"])
-    out["tolerances"] = tolerances_paper(out["sphere_sizes"])
+    out["max_displacements"] = max_displacements_paper(
+        out["sphere_sizes"], antipodal=antipodal)
+    out["tolerances"] = tolerances_paper(out["sphere_sizes"],
+                                         antipodal=antipodal)
     return out
