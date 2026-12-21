@@ -360,8 +360,8 @@ def net_force(points, sphere_sizes, alphas, circular=True, antipodal=False,
 
         if antipodal:
             # The vector from the antipode of point j to point i. A point and
-            # its own antipode have a distance of 2 and a weight of 0, so they
-            # exert no force on each other.
+            # its own antipode have a distance of 2 and a weight of 0 (set to 0
+            # above), so they exert no force on each other.
             diff = points_i + points_j
             distances_sq = xp.sum(diff * diff, axis=2)
             scale = weights / (distances_sq * xp.sqrt(distances_sq))
