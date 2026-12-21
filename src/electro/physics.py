@@ -66,7 +66,7 @@ def counts_table(sphere_sizes, alphas, num_points):
         alphas: NumPy array of weightings of the forces/energies of each
             sphere size. Array has the same length as sphere_sizes.
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
 
     Returns:
         table: NumPy float64 array with shape (num_points + 1,).
@@ -91,7 +91,7 @@ def pair_weights(i, j, num_points, table, circular=True):
             broadcastable with i. Pairs are symmetric, so i can be greater
             than j. Pairs where i equals j are not meaningful.
         num_points: Integer specifying the total number of points in the
-            optimization.
+            optimization (excluding antipodes).
         table: Array with shape (num_points + 1,) calculated by counts_table.
             Must have the array namespace and device of i and j.
         circular: Boolean. If True, the sequence of points is circular and
