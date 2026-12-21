@@ -265,14 +265,20 @@ def potential_energy(points, sphere_sizes, alphas, circular=True,
     return total_energy
 
 
-def net_force(points, sphere_sizes, alphas, circular=True, table=None,
-              block_size=1024):
+def net_force(points, sphere_sizes, alphas, circular=True, antipodal=False,
+              table=None, block_size=1024):
     """Calculates the net force on each point.
 
     The force on point i is the sum over all other points of the pair weight
     multiplied by a vector pointing from point j to point i and divided by the
     cube of the distance between them. Only pairs of points that are both
     contained in a sphere have non-zero weights, so other pairs are skipped.
+
+    When antipodal is True, point i is also pushed by the antipode of each
+    point j. This adds the pair weight multiplied by a vector pointing from
+    the antipode of point j to point i and divided by the cube of the distance
+    between them. The force is the negative gradient of the energy calculated
+    by potential_energy with antipodal set to True.
 
     Similar to potential_energy, the calculation of all pairs of points can be
     visualized as filling a square matrix, where the indices of the rows, i,
@@ -299,6 +305,8 @@ def net_force(points, sphere_sizes, alphas, circular=True, table=None,
             sphere size. Array has the same length as sphere_sizes.
         circular: Boolean. If True, the sequence of points is circular and
             spheres can wrap around its ends, as described in counts_table.
+        antipodal: Boolean. If True, the optimization additionally includes
+            each point's antipode.
         table: Array calculated by counts_table from sphere_sizes, alphas and
             num_points, with the array namespace, device and data type of
             points. Calculated in this function if None.
@@ -339,15 +347,28 @@ def net_force(points, sphere_sizes, alphas, circular=True, table=None,
         weights = xp.where(is_self, 0, weights)
 
         # Insert axes so that each row broadcasts against each column
-        diff = (xp.expand_dims(points[first_i:last_i, :], axis=1)
-                - xp.expand_dims(xp.take(points, columns, axis=0), axis=0))
+        points_i = xp.expand_dims(points[first_i:last_i, :], axis=1)
+        points_j = xp.expand_dims(xp.take(points, columns, axis=0), axis=0)
+        diff = points_i - points_j
         distances_sq = xp.sum(diff * diff, axis=2)
         # The distance from a point to itself is 0. Its weight is 0, so any
         # non-zero distance avoids dividing by 0 without changing the result.
         distances_sq = xp.where(is_self, 1, distances_sq)
 
         scale = weights / (distances_sq * xp.sqrt(distances_sq))
-        net_forces.append(xp.sum(xp.expand_dims(scale, axis=2) * diff, axis=1))
+        forces = xp.sum(xp.expand_dims(scale, axis=2) * diff, axis=1)
+
+        if antipodal:
+            # The vector from the antipode of point j to point i. A point and
+            # its own antipode have a distance of 2 and a weight of 0, so they
+            # exert no force on each other.
+            diff = points_i + points_j
+            distances_sq = xp.sum(diff * diff, axis=2)
+            scale = weights / (distances_sq * xp.sqrt(distances_sq))
+            forces = forces + xp.sum(xp.expand_dims(scale, axis=2) * diff,
+                                     axis=1)
+
+        net_forces.append(forces)
 
     # TODO: The net force can be split into a radial component and a tangential
     # component. A force with a large radial component moves the point further
