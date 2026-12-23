@@ -7,7 +7,7 @@ from . import geometry
 def set_up_points_in_square():
     """Sets up a default frame for the figure.
 
-    For plotting a set of 2D points in the unit square. 
+    For plotting a set of 2D points in the unit square.
 
     Returns:
         f: Plotly figure object.
