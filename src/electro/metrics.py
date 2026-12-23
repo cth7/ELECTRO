@@ -102,7 +102,7 @@ def crr(points, block_size=256):
     return out
 
 
-def expected_nearest_angle(num_points):
+def expected_nearest_angle(num_points, antipodal=False):
     """Calculates the expected value of the nearest neighbor angular distance.
 
     This is the normalizing factor in the NMNA metric. The expected value is
@@ -118,17 +118,42 @@ def expected_nearest_angle(num_points):
     The cumulative product gives the values for all K at once, and is much
     faster than math.comb, which is slow for large integers.
 
+    For N random spokes through the center of the sphere, the expected value of
+    the angle between a spoke and its nearest neighbor is the Wallis integral
+    W(K), where K = N - 1. Its values can be defined recursively as
+    W(K) = (K - 1) / K * W(K - 2), with W(0) = pi / 2 and W(1) = 1. There are
+    separate cumulative products for the even and odd K.
+
     Args:
         num_points: Integer specifying the largest number of points in this
-            cumulative calculation.
+            cumulative calculation (excluding antipodes).
+        antipodal: If True, calculates the expected value for random spokes
+            instead of random points.
 
     Returns:
         out: NumPy float64 array with shape (num_points + 1,). out[N] is the
-            expected value for N points. out[0] and out[1] are NaN.
+            expected value for N points or spokes. out[0] and out[1] are NaN.
     """
-    k = np.arange(1, num_points)
     out = np.full(num_points + 1, np.nan)
-    out[2:] = math.pi * np.cumprod((2 * k - 1) / (2 * k))
+    if num_points < 2:
+        return out
+
+    if not antipodal:
+        k = np.arange(1, num_points)
+        out[2:] = math.pi * np.cumprod((2 * k - 1) / (2 * k))
+        return out
+
+    # w[K] is W(K) for K from 0 to num_points - 1
+    w = np.empty(num_points)
+    w[0] = math.pi / 2
+    w[1] = 1.0
+    # The following goes up to and includes num_points - 1
+    k = np.arange(2, num_points)
+    ratios = (k - 1) / k
+    w[2::2] = math.pi / 2 * np.cumprod(ratios[0::2])
+    w[3::2] = np.cumprod(ratios[1::2])
+    # K = N - 1 (out is indexed by N while w is indexed by K)
+    out[2:] = w[1:]
     return out
 
 
