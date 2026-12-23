@@ -158,7 +158,7 @@ def expected_nearest_angle(num_points, antipodal=False):
 
 
 def nmna(points, polar_angle=0, azimuthal_angle=0, cap_angle=math.pi,
-         expected_value=None, block_size=256):
+         antipodal=False, expected_value=None, block_size=256):
     """Calculates the NMNA metric for a set of points on the unit sphere.
 
     The Normalized Mean Nearest neighbor Angular distance metric. This metric
@@ -170,20 +170,28 @@ def nmna(points, polar_angle=0, azimuthal_angle=0, cap_angle=math.pi,
     spherical cap. Under default parameters, the metric is calculated for the
     entire sphere.
 
+    If antipodal is True, the metric is calculated for spokes by considering
+    each point and its antipode. The angle between two spokes is the smaller of
+    the angles between their ends, which is at most pi / 2. A spoke is on the
+    spherical cap if either of its ends is on it.
+
     Args:
         points: Array with shape (num_points, 3). Points are expected to be on
             the unit sphere. This should include all points, even those not on
-            the spherical cap.
+            the spherical cap. This should not include antipodes, as those
+            points will be created inside this function when antipodal is True.
         polar_angle: Polar angle coordinate of the position of the spherical
             cap in radians.
         azimuthal_angle: Azimuthal angle coordinate of the position of the
             spherical cap in radians.
         cap_angle: Size of the spherical cap. Angle between the center and the
             edge of the cap in radians.
+        antipodal: If True, calculates the metric for the spokes from each
+            point to its antipode instead.
         expected_value: Float of the expected value of the nearest neighbor
-            angular distance for num_points random points, which can be
-            calculated by expected_nearest_angle. Calculated in this function
-            if None.
+            angular distance for num_points random points (or spokes if
+            antipodal is True), which can be calculated by
+            expected_nearest_angle. Calculated in this function if None.
         block_size: Integer specifying the number of rows in each block of
             the nearest neighbor search. The numerical result does not depend
             on it.
@@ -207,24 +215,35 @@ def nmna(points, polar_angle=0, azimuthal_angle=0, cap_angle=math.pi,
 
     # Points that are higher than this z coordinate are on the cap
     z = math.cos(cap_angle)
-    # Indices of points on the cap
-    indices = xp.nonzero(points_r[:, 2] >= z)[0]
+    heights = points_r[:, 2]
+    if antipodal:
+        # The antipode is on the cap if the point is below -z
+        heights = xp.abs(heights)
+    # Indices of points (or spokes) on the cap
+    indices = xp.nonzero(heights >= z)[0]
     if indices.shape[0] == 0:
         return math.nan
+
+    candidates = points
+    if antipodal:
+        # The nearest end of another spoke gives the angle between the spokes.
+        # The first num_points rows are the original points, so indices and
+        # self exclusion in nearest_neighbors still refer to the original
+        # points.
+        candidates = xp.concat((points, -points), axis=0)
 
     # The nearest neighbor by straight-line distance is also the nearest
     # neighbor by angle. So this avoids the additional angle calculation during
     # the nearest neighbor search.
-    nearest = nearest_neighbors(points, indices, block_size)
+    nearest = nearest_neighbors(candidates, indices, block_size)
     min_d = geometry.angular_distances(xp.take(points, indices, axis=0),
-                                       xp.take(points, nearest, axis=0))
+                                       xp.take(candidates, nearest, axis=0))
 
     # Expected value of the nearest neighbor angular distance for randomly
-    # distributed points on the sphere
+    # distributed points (or spokes) on the sphere
     if expected_value is None:
-        # The formula for the expected value for num_points, with
-        # K = num_points - 1, is math.comb(2 * K, K) / 4 ** K * math.pi
-        expected_value = float(expected_nearest_angle(num_points)[-1])
+        expected_value = float(
+            expected_nearest_angle(num_points, antipodal=antipodal)[-1])
 
     out = float(xp.mean(min_d)) / expected_value
     return out
