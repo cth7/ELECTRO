@@ -14,7 +14,7 @@ with app.setup:
 
 
 @app.function
-def nearest_records(points, max_offset, block_size=256):
+def nearest_records(points, max_offset, antipodal=False, block_size=256):
     """Finds the record nearest neighbors to the right of each point.
 
     For point i, point j > i is a record if it is closer to point i than all
@@ -22,10 +22,16 @@ def nearest_records(points, max_offset, block_size=256):
     Point i + 1 is always a record. The nearest neighbor of point i among the
     points i + 1, ..., i + r is the last record with an offset j - i <= r.
 
+    If antipodal is True, the points are replaced by the spokes from each point
+    to its antipode, and the distance between two spokes is the distance
+    between their nearer ends.
+
     Args:
         points: NumPy array with shape (num_points, 3). Points are expected to
-            be on the unit sphere.
+            be on the unit sphere. This should not include antipodes.
         max_offset: Integer specifying the largest offset j - i considered.
+        antipodal: If True, finds the records for the spokes from each point
+            to its antipode instead.
         block_size: Integer specifying the number of points i in each block.
 
     Returns:
@@ -50,6 +56,15 @@ def nearest_records(points, max_offset, block_size=256):
             diff = (points[first_i:last_i, k, None]
                     - points[None, first_j:last_j, k])
             distances_sq += diff * diff
+        if antipodal:
+            # Squared distances to the antipodes of points j. The nearer end of
+            # each spoke gives the distance to that spoke.
+            antipode_sq = np.zeros(distances_sq.shape)
+            for k in range(3):
+                total = (points[first_i:last_i, k, None]
+                         + points[None, first_j:last_j, k])
+                antipode_sq += total * total
+            distances_sq = np.minimum(distances_sq, antipode_sq)
         i = np.arange(first_i, last_i)[:, None]
         j = np.arange(first_j, last_j)[None, :]
         distances_sq[(j <= i) | (j - i > max_offset)] = np.inf
@@ -72,6 +87,9 @@ def nearest_records(points, max_offset, block_size=256):
     # Same angle calculation as electro.metrics.nmna
     angles = ele.geometry.angular_distances(points[record_i],
                                             points[record_j])
+    if antipodal:
+        # Angle to the nearer end of the spoke
+        angles = np.minimum(angles, np.pi - angles)
     return keys, angles
 
 
@@ -103,8 +121,10 @@ def lookup_nearest(records, num_points, i, r):
 def sphere_nmna(right, left, num_points, size, starts, expected_values):
     """Calculates the NMNA of spheres of consecutive points.
 
-    Gives the same values as electro.metrics.nmna(points[s:s + size]) for
-    each start s.
+    Gives the same values as
+    electro.metrics.nmna(points[s:s + size], antipodal=antipodal) for each
+    start s, where antipodal is the value used for the records and the
+    expected values.
 
     Args:
         right: Records from nearest_records for the points.
@@ -113,7 +133,7 @@ def sphere_nmna(right, left, num_points, size, starts, expected_values):
         size: Integer specifying the sphere size, at least 2.
         starts: Integers of the first point index of each sphere.
         expected_values: Array from electro.metrics.expected_nearest_angle
-            with max_points of at least size.
+            with num_points of at least size.
 
     Returns:
         out: NumPy array with the NMNA of each sphere.
@@ -170,7 +190,7 @@ def _(save_dir_input):
 
 
 @app.cell
-def _(iteration_input, run_button, save_dir):
+def _(iteration_input, params, run_button, save_dir):
     # Only calculates when the button is clicked, because it can take a while
     # for many points. This is the slow part. The NMNA of the spheres below is
     # fast, so their options can be changed without recalculating this.
@@ -181,15 +201,20 @@ def _(iteration_input, run_button, save_dir):
     points = ele.io.load_points(save_dir, points_iteration)
     num_points = points.shape[0]
 
+    # Optimizations saved before spokes were added have no antipodal key
+    antipodal = params.get("antipodal", False)
+
     # The largest sphere has all points, so offsets up to num_points - 1 are
     # needed
     with mo.status.spinner(title="Finding nearest neighbors to the right"):
-        right = nearest_records(points, num_points - 1)
+        right = nearest_records(points, num_points - 1, antipodal=antipodal)
     with mo.status.spinner(title="Finding nearest neighbors to the left"):
-        left = nearest_records(points[::-1], num_points - 1)
+        left = nearest_records(points[::-1], num_points - 1,
+                               antipodal=antipodal)
 
     # expected_values[N] is for N points
-    expected_values = ele.metrics.expected_nearest_angle(num_points)
+    expected_values = ele.metrics.expected_nearest_angle(
+        num_points, antipodal=antipodal)
     return expected_values, left, num_points, points_iteration, right
 
 

@@ -15,16 +15,19 @@ with app.setup:
 
 
 @app.function
-def first_points_nmna(points, ends):
+def first_points_nmna(points, ends, antipodal=False):
     """Calculates the global NMNA of the first N points for several N.
 
-    Gives the same values as electro.metrics.nmna(points[:N]) for each N.
+    Gives the same values as
+    electro.metrics.nmna(points[:N], antipodal=antipodal) for each N.
 
     Args:
         points: NumPy array with shape (num_points, 3). Points are expected to
-            be on the unit sphere.
+            be on the unit sphere. This should not include antipodes.
         ends: Increasing integers between 2 and num_points. The NMNA is
             calculated for the first N points for each N in ends.
+        antipodal: If True, calculates the NMNA for the spokes from each point
+            to its antipode instead.
 
     Returns:
         out: NumPy array with the NMNA for each N in ends.
@@ -43,7 +46,8 @@ def first_points_nmna(points, ends):
     angles = np.zeros(num_points)
 
     # expected_values[N] is for N points
-    expected_values = ele.metrics.expected_nearest_angle(num_points)
+    expected_values = ele.metrics.expected_nearest_angle(
+        num_points, antipodal=antipodal)
 
     out = []
     start = 0
@@ -54,6 +58,14 @@ def first_points_nmna(points, ends):
         for k in range(3):
             diff = points[start:end, k, None] - points[None, :end, k]
             distances_sq += diff * diff
+        if antipodal:
+            # Squared distances to the antipodes of the points so far. The
+            # nearer end of each spoke gives the distance to that spoke.
+            antipode_sq = np.zeros((end - start, end))
+            for k in range(3):
+                total = points[start:end, k, None] + points[None, :end, k]
+                antipode_sq += total * total
+            distances_sq = np.minimum(distances_sq, antipode_sq)
         # Exclude the distance from each new point to itself
         rows = np.arange(end - start)
         distances_sq[rows, start + rows] = np.inf
@@ -75,8 +87,13 @@ def first_points_nmna(points, ends):
         # Same angle calculation as electro.metrics.nmna, only for the points
         # whose nearest neighbor changed
         changed = np.concatenate(changed)
-        angles[changed] = ele.geometry.angular_distances(
+        changed_angles = ele.geometry.angular_distances(
             points[changed], points[nearest[changed]])
+        if antipodal:
+            # Angle to the nearer end of the spoke
+            changed_angles = np.minimum(changed_angles,
+                                        np.pi - changed_angles)
+        angles[changed] = changed_angles
 
         out.append(np.mean(angles[:end]) / expected_values[end])
         start = end
@@ -124,7 +141,7 @@ def _(save_dir_input):
 
 
 @app.cell
-def _(iteration_input, run_button, save_dir, step_input):
+def _(iteration_input, params, run_button, save_dir, step_input):
     # Only calculates when the button is clicked, because it can take a while
     # for many points
     mo.stop(not run_button.value,
@@ -137,11 +154,15 @@ def _(iteration_input, run_button, save_dir, step_input):
     # The NMNA needs at least 2 points
     ends = np.arange(step_input.value, num_points + 1, step_input.value)
     ends = ends[ends >= 2]
+    # Optimizations saved before spokes were added have no antipodal key
+    antipodal = params.get("antipodal", False)
     nmna_first = first_points_nmna(points, mo.status.progress_bar(
-        ends.tolist(), title="Calculating NMNA of the first N points"))
+        ends.tolist(), title="Calculating NMNA of the first N points"),
+        antipodal=antipodal)
     # The last N points are the first N points in reverse order
     nmna_last = first_points_nmna(points[::-1], mo.status.progress_bar(
-        ends.tolist(), title="Calculating NMNA of the last N points"))
+        ends.tolist(), title="Calculating NMNA of the last N points"),
+        antipodal=antipodal)
     return ends, nmna_first, nmna_last, points_iteration
 
 
