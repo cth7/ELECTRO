@@ -83,3 +83,49 @@ def random_sphere(num_points, rng=None, half_sphere=False):
     points = random_square(num_points, rng=rng)
     points = square_to_sphere(points, half_sphere=half_sphere)
     return points
+
+
+def orient_spokes(points, alternate=False):
+    """Chooses which end of each spoke is its head.
+
+    The head of spoke i is out[i], and its tail is the antipode -out[i]. The
+    first spoke keeps its head at points[0]. The head of each subsequent spoke
+    is chosen by comparing to the previous spoke.
+
+    If alternate is False, consecutive heads are at most 90 degrees apart. If
+    alternate is True, each head is closer to the previous tail, so consecutive
+    spokes go in roughly opposite directions. bSSFP sequences would not want
+    alternating spokes, while multi-echo sequences (with several spokes per
+    excitation) would want alternating directions. This function is typically
+    used after optimization.
+
+    For a circular sequence that is repeated, the last and first spokes are
+    not compared, since their heads are already fixed by the other spokes.
+
+    Args:
+        points: Array with shape (num_points, 3), in the order of acquisition.
+            Points are expected to be on the unit sphere. This should not
+            include antipodes.
+        alternate: If True, the heads of consecutive spokes are arranged in
+            (roughly) opposite directions.
+
+    Returns:
+        out: Array with the shape of points. out[i] is either points[i] or its
+            antipode.
+    """
+    xp = array_namespace(points)
+    # Dot products of consecutive points
+    dots = xp.sum(points[:-1, :] * points[1:, :], axis=1)
+    # Whether spoke i + 1 is to be flipped relative to spoke i
+    if alternate:
+        flip = dots > 0
+    else:
+        flip = dots < 0
+    # Each flip also flips all the spokes after it, so the sign of spoke i + 1
+    # is -1 to the power of the number of flips up to spoke i. include_initial
+    # prepends a 0.
+    num_flips = xp.cumulative_sum(xp.astype(flip, xp.int64),
+                                  include_initial=True)
+    signs = (-1) ** num_flips
+    out = xp.astype(xp.expand_dims(signs, axis=1), points.dtype) * points
+    return out
