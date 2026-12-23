@@ -164,11 +164,14 @@ def set_up_points_on_sphere():
 
 def points_on_sphere(points, title="", marker_size=12, colorscale="Viridis",
                      radius=0.99, eye_polar=np.pi / 6, eye_azimuthal=0,
-                     show_cap=True, cap_polar=0, cap_azimuthal=0, cap_angle=0):
+                     show_cap=True, cap_polar=0, cap_azimuthal=0, cap_angle=0,
+                     antipodal=False):
     """Plots a set of 3D points on the unit sphere.
 
     Args:
-        points: Array with shape (num_points, 3).
+        points: NumPy array with shape (num_points, 3). This should not include
+            antipodes, as those points will be created inside this function
+            when antipodal is True.
         title: String with title text.
         marker_size: Size of scatter markers.
         colorscale: Colorscale argument for plotly. Color scale of the scatter.
@@ -184,6 +187,9 @@ def points_on_sphere(points, title="", marker_size=12, colorscale="Viridis",
             spherical cap in radians.
         cap_angle: Size of the spherical cap. Angle between the center and the
             edge of the cap in radians.
+        antipodal: If True, the antipode of each point is also plotted, so that
+            both ends of each spoke are shown. The two ends of a spoke have the
+            same color.
 
     Returns:
         f: Plotly figure object.
@@ -201,9 +207,14 @@ def points_on_sphere(points, title="", marker_size=12, colorscale="Viridis",
 
     f.update_layout(title_text=title)
 
+    num_points = len(points)
     marker_dict = {}
     marker_dict["size"] = marker_size
-    marker_dict["color"] = np.arange(len(points))
+    marker_dict["color"] = np.arange(num_points)
+    # The same color range in each trace gives both ends of a spoke the same
+    # color
+    marker_dict["cmin"] = 0
+    marker_dict["cmax"] = num_points - 1
     marker_dict["colorscale"] = colorscale
     marker_dict["showscale"] = False
     marker_dict["colorbar"] = {"title": "Point Index",
@@ -211,21 +222,30 @@ def points_on_sphere(points, title="", marker_size=12, colorscale="Viridis",
                                "tickfont_color": "dimgray"}
     marker_dict["opacity"] = 1
 
-    trace = go.Scatter3d(
-        x=points[:, 0],
-        y=points[:, 1],
-        z=points[:, 2],
-        mode="markers",
-        marker=marker_dict,
-        text=[f"Point {i + 1}" for i in range(len(points))],
-        hovertemplate=(
-            "x: %{x}<br>"
-            "y: %{y}<br>"
-            "z: %{z}"
-            "<extra><b>%{text}</b></extra>"
+    # One trace for the points, and one for their antipodes
+    if antipodal:
+        traces = [(points, ""), (-points, " (antipode)")]
+        label = "Spoke"
+    else:
+        traces = [(points, "")]
+        label = "Point"
+    for coordinates, suffix in traces:
+        trace = go.Scatter3d(
+            x=coordinates[:, 0],
+            y=coordinates[:, 1],
+            z=coordinates[:, 2],
+            mode="markers",
+            marker=marker_dict,
+            showlegend=False,
+            text=[f"{label} {i + 1}{suffix}" for i in range(num_points)],
+            hovertemplate=(
+                "x: %{x}<br>"
+                "y: %{y}<br>"
+                "z: %{z}"
+                "<extra><b>%{text}</b></extra>"
+            )
         )
-    )
-    f.add_trace(trace)
+        f.add_trace(trace)
 
     # Add sphere surface. Helps obscure points on the back half of sphere.
     # Calculate a 2D grid of (x, y, z) coordinates. The grid helps define
