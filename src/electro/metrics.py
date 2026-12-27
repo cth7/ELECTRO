@@ -247,3 +247,28 @@ def nmna(points, polar_angle=0, azimuthal_angle=0, cap_angle=math.pi,
 
     out = float(xp.mean(min_d)) / expected_value
     return out
+
+
+def consecutive_angles(points, circular=False):
+    """Calculates the angle between each point and the next one.
+
+    For full spokes, the angle is measured between heads, so the spokes should
+    be oriented first, for example with points.orient_spokes.
+
+    Args:
+        points: Array with shape (num_points, 3). Points are expected to be on
+            the unit sphere.
+        circular: If True, also includes the angle from the last point back to
+            the first.
+
+    Returns:
+        out: Array of angles in radians with shape (num_points - 1,), or
+            (num_points,) if circular is True. out[i] is the angle between
+            points[i] and the next point.
+    """
+    xp = array_namespace(points)
+    if circular:
+        next_points = xp.roll(points, -1, axis=0)
+        return geometry.angular_distances(points, next_points)
+    out = geometry.angular_distances(points[:-1, :], points[1:, :])
+    return out
