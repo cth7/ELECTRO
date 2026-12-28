@@ -62,3 +62,57 @@ def van_der_corput(num_terms, base, n0=0):
         scale /= base
 
     return out
+
+
+def bit_reversal(num_terms):
+    """Returns the bit-reversal permutation of 0, 1, ..., num_terms - 1.
+
+    For a power of 2, term n is n with its binary digits reversed. Other
+    lengths use the first num_terms terms of the next power of 2, ranked
+    from 0 to num_terms - 1.
+
+    Args:
+        num_terms: Positive integer specifying the length of the permutation.
+
+    Returns:
+        out: NumPy integer array with shape (num_terms,).
+    """
+    # The base-2 van der Corput sequence is the bit reversal divided by the
+    # next power of 2, so its ranks are the same as the bit reversal's
+    values = van_der_corput(num_terms, 2)
+    out = np.argsort(np.argsort(values))
+    return out
+
+
+def bit_reversal_2d(num_readouts, num_interleaves):
+    """Returns the 2D bit-reversal ordering of a set of readouts.
+
+    The readouts are numbered 0, 1, ..., num_readouts * num_interleaves - 1,
+    for example along a uniform spiral. They are split into num_readouts
+    blocks of num_interleaves consecutive readouts. Readout i of interleave j
+    is taken from the block bit_reversal(num_readouts)[(i + j) % num_readouts]
+    at the position bit_reversal(num_interleaves)[j] within the block.
+
+    Translated from MATLAB code provided by Kevin M. Johnson.
+
+    Args:
+        num_readouts: Positive integer specifying the number of readouts per
+            interleave.
+        num_interleaves: Positive integer specifying the number of
+            interleaves.
+
+    Returns:
+        out: NumPy integer array with shape
+            (num_readouts * num_interleaves,). Interleaves are consecutive,
+            and out[k] is the number of the k-th readout acquired.
+    """
+    block_order = bit_reversal(num_readouts)
+    position_order = bit_reversal(num_interleaves)
+    # Rows are interleaves and columns are readouts within an interleave
+    interleave = np.arange(num_interleaves).reshape((-1, 1))
+    readout = np.arange(num_readouts).reshape((1, -1))
+    # Each interleave starts at a different block
+    block = block_order[(readout + interleave) % num_readouts]
+    position = position_order[interleave]
+    out = (num_interleaves * block + position).ravel()
+    return out
