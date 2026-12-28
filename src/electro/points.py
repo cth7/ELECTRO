@@ -3,6 +3,8 @@ import math
 import numpy as np
 from array_api_compat import array_namespace
 
+from . import seqs
+
 
 def square(point, num_points, offset=0, n0=0, dtype=np.float64):
     """Generates an incremental sequence of points that wrap the unit square.
@@ -128,4 +130,28 @@ def orient_spokes(points, alternate=False):
                                   include_initial=True)
     signs = (-1) ** num_flips
     out = xp.astype(xp.expand_dims(signs, axis=1), points.dtype) * points
+    return out
+
+
+def halton(num_points, bases=(2, 3), n0=0):
+    """Generates the Halton sequence of points in the unit hypercube.
+
+    Each dimension is the van der Corput sequence for one of the bases. With
+    two bases, the points are in the unit square. The bases should not share a
+    common factor, or the points will not fill the hypercube evenly.
+
+    Args:
+        num_points: Integer specifying the number of points.
+        bases: Sequence of integers, one base per dimension of the Halton
+            sequence. The default is the 2D sequence used by Huynh et al.
+            (2024).
+        n0: By default the sequence starts with n=0, 1, 2,... Change this
+            integer to start the sequence at a later point. For example, use 1
+            to skip the point at the origin.
+
+    Returns:
+        out: NumPy float64 array with shape (num_points, len(bases)).
+    """
+    columns = [seqs.van_der_corput(num_points, base, n0=n0) for base in bases]
+    out = np.stack(columns, axis=1)
     return out
