@@ -155,3 +155,43 @@ def halton(num_points, bases=(2, 3), n0=0):
     columns = [seqs.van_der_corput(num_points, base, n0=n0) for base in bases]
     out = np.stack(columns, axis=1)
     return out
+
+
+def uniform_spiral(num_points, half_sphere=False):
+    """Generates points along a spiral that covers the unit sphere evenly.
+
+    The spiral goes from bottom to top. The points are evenly spaced in z, and
+    the azimuthal angle increases with latitude. Consecutive points are close
+    together, so they are usually reordered before acquisition.
+
+    Ported from C code provided by Kevin M. Johnson.
+
+    Args:
+        num_points: Integer specifying the number of points.
+        half_sphere: If True, the points cover only the top hemisphere, for
+            full spokes whose antipodes cover the bottom hemisphere.
+
+    Returns:
+        out: NumPy float64 array with shape (num_points, 3).
+    """
+    # The azimuthal angle increases by turn_rate radians per radian of
+    # latitude. This rate makes the distance between turns of the spiral
+    # about the same as the distance between consecutive points along it.
+    n = np.arange(num_points)
+    if half_sphere:
+        # Midpoints of num_points equal intervals in (0, 1)
+        z = (2 * n + 1) / (2 * num_points)
+        # The points cover half the area, so they are twice as dense
+        turn_rate = math.sqrt(2 * num_points * math.pi)
+    else:
+        # Midpoints of num_points equal intervals in (-1, 1)
+        z = (2 * n + 1 - num_points) / num_points
+        turn_rate = math.sqrt(num_points * math.pi)
+
+    latitude = np.arcsin(z)
+    azimuthal_angle = turn_rate * latitude
+    r = np.sqrt(1 - z ** 2)
+    x = r * np.cos(azimuthal_angle)
+    y = r * np.sin(azimuthal_angle)
+    out = np.stack([x, y, z], axis=1)
+    return out
