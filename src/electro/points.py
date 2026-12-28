@@ -195,3 +195,29 @@ def uniform_spiral(num_points, half_sphere=False):
     y = r * np.sin(azimuthal_angle)
     out = np.stack([x, y, z], axis=1)
     return out
+
+
+def bit_reversed_2d(num_readouts, num_interleaves, half_sphere=False):
+    """Generates the 2D bit-reversed ordering of a uniform spiral.
+
+    The points of uniform_spiral are reordered by seqs.bit_reversal_2d, so
+    that consecutive readouts are far apart and each interleave is spread over
+    the sphere.
+
+    Args:
+        num_readouts: Positive integer specifying the number of readouts per
+            interleave.
+        num_interleaves: Positive integer specifying the number of
+            interleaves.
+        half_sphere: If True, the points cover only the top hemisphere, for
+            full spokes whose antipodes cover the bottom hemisphere.
+
+    Returns:
+        out: NumPy float64 array with shape
+            (num_readouts * num_interleaves, 3), in acquisition order.
+    """
+    num_points = num_readouts * num_interleaves
+    spiral = uniform_spiral(num_points, half_sphere=half_sphere)
+    order = seqs.bit_reversal_2d(num_readouts, num_interleaves)
+    out = spiral[order, :]
+    return out
